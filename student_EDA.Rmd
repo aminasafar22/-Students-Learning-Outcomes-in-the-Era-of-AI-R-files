@@ -1,0 +1,222 @@
+---
+title: "Student Study Habits and AI Use: Simple EDA"
+output: html_document
+---
+
+```{r setup, message=FALSE}
+library(tidyverse)
+library(corrplot)
+
+df <- read_csv("/home/bouchra/R/data1.csv")
+pal <- c(
+  "Concept Understanding"     = "#8FD3B6",
+  "Summarization"             = "#9EC5F0",
+  "Not Used"                  = "#C9B6E4",
+  "Direct Assignment Solving" = "#F7B7A3"
+)
+ink      <- "#3E3A5C"
+accent   <- "#A98FD6"
+fill_hist <- "#C9B6E4"
+```
+
+# 1. Look at the data
+
+```{r}
+glimpse(df)
+summary(df)
+```
+
+
+# Uni-variate Data Analysis:
+
+```{r}
+numbers <- df %>% select(where(is.numeric))
+numbers %>%
+  pivot_longer(everything()) %>%
+  drop_na() %>%
+  ggplot(aes(value)) +
+  geom_histogram(bins = 30, fill = fill_hist, colour = "white") +
+  facet_wrap(~name, scales = "free") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink))
+```
+
+```{r}
+df %>% count(AI_Usage_Purpose, sort = TRUE)
+```
+```{r}
+ggplot(df, aes(x = Final_Exam_Score)) +
+  geom_histogram(bins = 30, fill = fill_hist, colour = "white", alpha = 0.9) +
+  geom_vline(aes(xintercept = mean(Final_Exam_Score)),
+             colour = "#E5816A", linetype = "dashed", linewidth = 1) +
+  labs(title = "Distribution of Final Exam Scores",
+       x = "Final Exam Score", y = "Count") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"))
+```
+
+Roughly symmetric, slightly left-skewed distribution centered around ~69–70 (mean ≈ 69.6). Range ≈ 32–100.
+
+Interpretation: Scores are reasonably normally distributed with a modest left tail of lower performers. No extreme ceiling or floor effects that would invalidate later linear models.
+```{r}
+boxplot( Data1$Study_Hours_Per_Day, Data1$AI_Tools_Usage_Hours, Data1$Sleep_Hours_Per_Night,      
+  names  = c("Study hours/day", "AI tool hours", "Sleep hours/night"),
+  col    = c("#8FD3B6", "#9EC5F0", "#C9B6E4"),  
+  border = "#3E3A5C",
+  main   = "Daily time use: study, AI tools & sleep",
+  ylab   = "Hours",
+  xlab   = "Activity",
+  las    = 1,                           
+  outline = TRUE,                         
+  notch  = FALSE
+)
+```
+
+
+# Bi-Variate Data Analysis:
+
+```{r}
+round(cor(numbers, use = "complete.obs"), 2)
+```
+
+```{r}
+numbers %>%
+  pivot_longer(-Final_Exam_Score) %>%
+  drop_na() %>%
+  ggplot(aes(value, Final_Exam_Score)) +
+  geom_point(alpha = 0.15, colour = ink) +
+  geom_smooth(method = "lm", colour = accent, se = TRUE) +
+  facet_wrap(~name, scales = "free_x") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink))
+```
+
+```{r}
+df %>%
+  group_by(AI_Usage_Purpose) %>%
+  summarise(
+    students = n(),
+    average_score = mean(Final_Exam_Score),
+    middle_score = median(Final_Exam_Score),
+    average_study_hours = mean(Study_Hours_Per_Day, na.rm = TRUE),
+    average_gpa = mean(Previous_GPA, na.rm = TRUE)
+  )
+```
+
+```{r}
+ggplot(df, aes(x = reorder(AI_Usage_Purpose, Final_Exam_Score, FUN = median),
+               y = Final_Exam_Score, fill = AI_Usage_Purpose)) +
+  geom_boxplot(alpha = 0.85, outlier.alpha = 0.3, colour = ink) +
+  geom_jitter(width = 0.15, alpha = 0.12, size = 0.6, colour = ink) +
+  scale_fill_manual(values = pal) +
+  labs(title = "Final Exam Score by AI Usage Purpose",
+       x = "AI Usage Purpose", y = "Final Exam Score") +
+  theme_minimal() +
+  theme(legend.position = "none",
+        text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"),
+        axis.text.x = element_text(angle = 20, hjust = 1))
+```
+
+Interpretation: Students who use AI primarily for concept understanding outperform those who use it for direct assignment solving or do not use it at all.
+
+```{r}
+df1 <- df |> select(-Student_ID) |> select(-AI_Usage_Purpose)
+cor_df1 <- cor(df1, use = "complete.obs")
+corrplot(cor_df1,
+         method = "color",
+         type = "upper",
+         col = colorRampPalette(c("#F7B7A3", "#FAF8FE", "#A98FD6"))(200),
+         tl.col = ink,
+         tl.srt = 45)
+```
+# Simple Linear Regression Plot:
+
+```{r}
+ggplot(df, aes(x = Study_Hours_Per_Day, y = Final_Exam_Score)) +
+  geom_point(alpha = 0.25, colour = "#8d99ae") +
+  geom_smooth(method = "lm", colour = accent, se = TRUE) +
+  labs(title = "Study Hours vs Final Exam Score",
+       x = "Study Hours per Day", y = "Final Exam Score") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"))
+```
+```{r}
+ggplot(df, aes(Study_Hours_Per_Day, Final_Exam_Score, colour = AI_Usage_Purpose)) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 1.2) +
+  scale_colour_manual(values = pal) +
+  labs(title = "Study Hours vs Exam Score by AI Purpose",
+       x = "Study hours per day", y = "Final exam score",
+       colour = "AI use") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"),
+        legend.position = "bottom")
+```
+Interpretation: Study time is by far the dominant driver of final performance. Almost every additional hour of study is associated with a substantial score increase.
+
+```{r}
+ggplot(df, aes(x = AI_Tools_Usage_Hours, y = Final_Exam_Score,
+               colour = AI_Usage_Purpose)) +
+  geom_point(alpha = 0.35) +
+  geom_smooth(method = "lm", se = FALSE, colour = ink) +
+  scale_colour_manual(values = pal) +
+  facet_wrap(~ AI_Usage_Purpose) +
+  labs(title = "AI Tool Hours vs Final Score by Usage Purpose",
+       x = "AI Tools Usage Hours", y = "Final Exam Score") +
+  theme_minimal() +
+  theme(legend.position = "none",
+        text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"))
+```
+
+Interpretation: Simply spending more hours with AI tools is only weakly associated with higher scores. How the tools are used matters more than the raw hours.
+
+```{r}
+ggplot(df, aes(x = Attendance_Percentage, y = Final_Exam_Score)) +
+  geom_point(alpha = 0.2, colour = ink) +
+  geom_smooth(method = "lm", se = TRUE, colour = accent) +
+  labs(title = "Attendance vs Final Exam Score",
+       x = "Attendance (%)", y = "Final Exam Score") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"))
+```
+Interpretation: Attendance shows a positive association with exam scores, though weaker than study hours.
+
+```{r}
+ggplot(df, aes(x = Previous_GPA, y = Final_Exam_Score)) +
+  geom_point(alpha = 0.25, colour = ink) +
+  geom_smooth(method = "lm", colour = accent) +
+  labs(title = "Previous GPA vs Final Exam Score",
+       x = "Previous GPA", y = "Final Exam Score") +
+  theme_minimal() +
+  theme(text = element_text(colour = ink),
+        plot.title = element_text(face = "bold"))
+```
+Interpretation: Previous GPA shows a positive association with exam scores, though it is the weakest.
+
+```{r}
+ggplot(df, aes(x = Study_Hours_Per_Day, y = Final_Exam_Score, 
+               color = AI_Usage_Purpose, size = AI_Tools_Usage_Hours)) +
+  geom_point(alpha = 0.5) +
+  scale_size_continuous(range = c(0.5, 4)) +
+  labs(title = "Study Hours vs Score, colored by AI Purpose, sized by AI Hours",
+       x = "Study Hours per Day", y = "Final Exam Score") +
+  theme_minimal()
+```
+Interpretation: Study effort is primary; purposeful AI use provides an additional lift.
+
+# Simple Linear Regression Model: 
+A simple linear model. Each number is the change in score for a one-unit increase, holding the other factors fixed. AI purposes are compared with the reference level of `AI_Usage_Purpose`.
+
+```{r}
+model <- lm(Final_Exam_Score ~ Study_Hours_Per_Day + Attendance_Percentage +
+              AI_Tools_Usage_Hours + Sleep_Hours_Per_Night + Previous_GPA +
+              AI_Usage_Purpose, data = df)
+summary(model)
+```
+
+

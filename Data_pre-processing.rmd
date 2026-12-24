@@ -1,0 +1,73 @@
+```
+title: Students' Learning Outcomes in the Era of AI
+```
+##Data Loading:
+
+```{r}
+library(tidyverse)
+```
+```{r}
+Data <- read_csv("/home/bouchra/R/archive/student_study_habits_ai_impact.csv")
+```
+
+##Invastigation:
+```{r}
+view(Data)
+```
+```{r}
+glimpse(Data) 
+```
+```{r}
+summary(Data)
+```
+
+```{r}
+sapply(Data, class)
+```
+```{r}
+Data |> filter(is.na(AI_Usage_Purpose))
+```
+##Missing Values:
+
+```{r}
+Data[!complete.cases(Data),]
+```
+```{r}
+Data1 = Data |> mutate(across(c(Study_Hours_Per_Day, Attendance_Percentage, AI_Tools_Usage_Hours, Sleep_Hours_Per_Night, Previous_GPA), ~replace_na(., mean(., na.rm=TRUE))))
+```
+
+
+```{r}
+summary(Data1)
+```
+
+##Duplicates and other data treatment:
+```{r}
+Data1 |> distinct( Student_ID, .keep_all = TRUE)
+```
+```{r}
+Data1 |> mutate(across(where(is.character), trimws))
+```
+```{r}
+Data1 |> relocate(where(is.numeric))
+```
+```{r}
+sort(unique(Data1$AI_Usage_Purpose))
+```
+
+##Save new dataset:
+
+```{r}
+write.csv(Data1, file = "data1.csv", row.names = FALSE)
+```
+
+##make sure new data is accessible: 
+
+```{r}
+data <- read_csv("/home/bouchra/R/data1.csv")
+hist(data$Final_Exam_Score)
+```
+
+
+
+
